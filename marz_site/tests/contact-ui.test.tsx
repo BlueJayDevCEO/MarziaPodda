@@ -4,74 +4,73 @@ import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import Contact from '../components/Contact';
 
-test('enquiry opens an encoded email draft only for valid input and retains details', async () => {
-  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
+test('appointment request opens native mail with chosen details and a usable manual fallback without leaking details to webmail URLs', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'https://poddapsychotherapy.com/' });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const copied: string[] = [];
+  let clipboardAvailable = true;
+  Object.defineProperty(globalThis, 'navigator', { configurable:true, value:{ userAgent:dom.window.navigator.userAgent, clipboard:{writeText: async (value:string)=>{ if(!clipboardAvailable) throw new Error('Denied'); copied.push(value); }}}});
+  Object.defineProperty(dom.window, 'isSecureContext', {value:true});
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(document.getElementById('root')!);
   const drafts: string[] = [];
-  const targets: string[] = [];
-  const relations: string[] = [];
-  dom.window.HTMLAnchorElement.prototype.click = function () { assert.equal(this.isConnected, true); drafts.push(this.href); targets.push(this.target); relations.push(this.rel); };
+  dom.window.HTMLAnchorElement.prototype.click = function () { assert.equal(this.isConnected, true); drafts.push(this.href); };
   try {
     await act(async () => { root.render(<Contact />); });
+    assert.equal(document.querySelector('#message'), null);
+    assert.equal(document.querySelector('#email'), null);
+    assert.match(document.querySelector('form h3')!.textContent!, /request a session/i);
     const form = document.querySelector('form')!;
-    const submit = async (client?: string) => act(async () => {
-      const submitter = client ? document.querySelector<HTMLButtonElement>(`button[value="${client}"]`) : null;
-      form.dispatchEvent(new dom.window.SubmitEvent('submit', { bubbles: true, cancelable: true, submitter }));
-    });
-    await submit();
+    const submit = async () => act(async () => { form.dispatchEvent(new dom.window.SubmitEvent('submit', { bubbles: true, cancelable: true })); });
+    const clickCopy = async () => act(async () => { document.querySelector<HTMLButtonElement>('button[type="button"]')!.click(); });
     assert.equal(drafts.length, 0);
-    const values = { name: 'Visitor & Friend', email: 'visitor@example.com', message: 'Hello Marzia,\nCan we discuss A & B? #enquiry + thanks' };
+    await submit();
+    assert.equal(drafts.length,1);
+    assert.match(drafts[0],/^mailto:poddapsychotherapy@gmail\.com\?/);
+    assert.match(new URL(drafts[0]).searchParams.get('body')!,/Free 15-minute introductory call/);
+    assert.match(document.querySelector('[role="status"]')!.textContent!,/press Send/i);
+    assert.doesNotMatch(document.querySelector('[role="status"]')!.textContent!,/has been sent|booking confirmed/i);
     await act(async () => {
-      for (const [id, value] of Object.entries(values)) {
-        const field = document.getElementById(id)!;
-        const proto = id === 'message' ? dom.window.HTMLTextAreaElement.prototype : dom.window.HTMLInputElement.prototype;
-        Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value);
-        field.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      for (const [id, value] of Object.entries({appointment:'Assessment session',format:'In person (London N19)',availability:'Weekday afternoons'})) {
+        const field = document.getElementById(id)! as HTMLSelectElement;
+        field.value = value;
+        field.dispatchEvent(new dom.window.Event('change', { bubbles:true }));
       }
+      const name = document.querySelector<HTMLInputElement>('#name')!;
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value')!.set!.call(name,'A & B + Example');
+      name.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
     });
     await submit();
-    assert.equal(drafts.length, 1);
-    const draft = new URL(drafts[0]);
-    assert.equal(draft.protocol, 'https:');
-    assert.equal(draft.hostname, 'mail.google.com');
-    assert.equal(draft.searchParams.get('to'), 'poddapsychotherapy@gmail.com');
-    assert.equal(document.querySelectorAll('button[type="submit"]' ).length, 2);
-    assert.equal(draft.searchParams.get('su'), 'Therapy Enquiry');
+    assert.equal(drafts.length,2);
+    const draft = new URL(drafts.at(-1)!);
+    assert.equal(draft.protocol,'mailto:');
     const body = draft.searchParams.get('body')!;
-    for (const value of Object.values(values)) assert.ok(body.includes(value));
-    assert.match(body, /Preferred Format: online/);
-    assert.equal(document.querySelector<HTMLInputElement>('#name')!.value, values.name);
-    assert.match(document.querySelector('[role="status"]')!.textContent!, /send your enquiry in your email draft/i);
-    assert.doesNotMatch(document.querySelector('[role="status"]')!.textContent!, /has been sent/i);
-    assert.equal(document.querySelector('button[type="submit"]')!.textContent!.trim(), 'Open in Gmail');
-    for (const client of ['gmail', 'outlook']) {
-      await submit(client);
-      const url = new URL(drafts.at(-1)!);
-      assert.equal(url.protocol, 'https:');
-      assert.equal(url.hostname, client === 'gmail' ? 'mail.google.com' : 'outlook.live.com');
-      assert.equal(url.pathname, client === 'gmail' ? '/mail/' : '/mail/0/deeplink/compose');
-      assert.equal(url.searchParams.get('to'), 'poddapsychotherapy@gmail.com');
-      assert.equal(url.searchParams.get(client === 'gmail' ? 'su' : 'subject'), 'Therapy Enquiry');
-      assert.equal(url.searchParams.get('body'), body);
-      assert.equal(targets.at(-1), '_blank');
-      assert.equal(relations.at(-1), 'noopener noreferrer');
-      assert.equal(document.querySelector<HTMLInputElement>('#name')!.value, values.name);
+    assert.match(body,/Assessment session/);
+    assert.match(body,/In person \(London N19\)/);
+    assert.match(body,/Weekday afternoons/);
+    assert.match(body,/A & B \+ Example/);
+    assert.equal(document.querySelector<HTMLInputElement>('#name')!.value,'A & B + Example');
+    for (const a of document.querySelectorAll<HTMLAnchorElement>('a[target="_blank"]')) {
+      const url = new URL(a.href);
+      assert.ok(['mail.google.com','outlook.live.com'].includes(url.hostname));
+      assert.equal(url.searchParams.get('to'),'poddapsychotherapy@gmail.com');
+      assert.equal(url.searchParams.has('body'),false);
+      assert.equal(a.rel,'noopener noreferrer');
+      assert.ok(!decodeURIComponent(a.href).includes('A & B'));
     }
-    assert.equal(drafts.length, 3);
-    assert.equal(document.querySelectorAll('a[target="_blank"]').length, 0);
-    await act(async () => {
-      const email = document.querySelector<HTMLInputElement>('#email')!;
-      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(email, 'invalid');
-      email.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    });
-    await submit();
-    await submit('gmail');
-    await submit('outlook');
-    assert.equal(drafts.length, 3);
+    await clickCopy();
+    assert.equal(copied[0],body);
+    assert.match(document.querySelector('[role="status"]')!.textContent!,/Request copied/i);
+    assert.equal((document.querySelector('#request-copy') as HTMLTextAreaElement).value,body.replace(/\r\n/g,'\n'));
+    clipboardAvailable=false;
+    await clickCopy();
+    assert.match(document.querySelector('[role="status"]')!.textContent!,/Select and copy/i);
+    assert.equal((document.querySelector('#request-copy') as HTMLTextAreaElement).value,body.replace(/\r\n/g,'\n'));
+    assert.equal(drafts.length,2);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
+    if(originalNavigator)Object.defineProperty(globalThis,'navigator',originalNavigator);
   }
 });

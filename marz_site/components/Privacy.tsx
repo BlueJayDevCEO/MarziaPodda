@@ -16,13 +16,14 @@ const Privacy: React.FC = () => {
 
           <h2 className="text-xl font-serif text-stone-900 mt-8">1. Information I Collect</h2>
           <p>
-            When you contact me through the website form or via email, I may collect the following information:
+            The appointment request tool prepares a draft in your browser. It does not submit the information to this website. When you choose to send an email to me, I may receive the following information:
           </p>
           <ul className="list-disc pl-6 space-y-1">
             <li>Name</li>
             <li>Contact information (email address)</li>
-            <li>Information related to your therapy enquiry</li>
+            <li>Appointment type, preferred format and availability</li>
           </ul>
+          <p>Please avoid including sensitive clinical details in an initial email. We can discuss these directly during an appointment.</p>
 
           <h2 className="text-xl font-serif text-stone-900 mt-8">2. How I Use Your Information</h2>
           <p>

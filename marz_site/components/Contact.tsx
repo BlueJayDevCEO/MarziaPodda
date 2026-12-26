@@ -2,39 +2,51 @@ import React, { useState } from 'react';
 import BrandIcon from './BrandIcon';
 
 const Contact: React.FC = () => {
+  const email = 'poddapsychotherapy@gmail.com';
+  const subject = 'Appointment request';
   const [formData, setFormData] = useState({
     name: '',
-    email: '',
-    format: 'online',
-    message: ''
+    appointment: 'Free 15-minute introductory call',
+    format: 'Online',
+    availability: 'Flexible'
   });
-
   const [feedback, setFeedback] = useState('');
+  const [showCopy, setShowCopy] = useState(false);
+  const cleanName = formData.name.trim().replace(/[\r\n\t]+/g, ' ');
+  const requestText = [
+    'Hello Marzia,',
+    '',
+    'I would like to arrange: ' + formData.appointment + '.',
+    'Preferred format: ' + formData.format,
+    'Availability (UK time): ' + formData.availability,
+    ...(cleanName ? ['', 'My name is ' + cleanName + '.'] : []),
+    '',
+    'Please let me know which times are available. Thank you.'
+  ].join('\r\n');
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const openEmail = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!e.currentTarget.reportValidity()) return;
-    const body = `Name: ${formData.name.trim()}\r\nEmail: ${formData.email.trim()}\r\nPreferred Format: ${formData.format}\r\n\r\nMessage:\r\n${formData.message.trim()}`;
-    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    const client = submitter?.value || 'gmail';
     const draft = document.createElement('a');
-    draft.href = `mailto:poddapsychotherapy@gmail.com?subject=${encodeURIComponent('Therapy Enquiry')}&body=${encodeURIComponent(body)}`;
-    if (client === 'gmail') {
-      const params = new URLSearchParams({ view: 'cm', fs: '1', to: 'poddapsychotherapy@gmail.com', su: 'Therapy Enquiry', body });
-      draft.href = `https://mail.google.com/mail/?${params}`;
-    } else if (client === 'outlook') {
-      const params = new URLSearchParams({ to: 'poddapsychotherapy@gmail.com', subject: 'Therapy Enquiry', body });
-      draft.href = `https://outlook.live.com/mail/0/deeplink/compose?${params}`;
-    }
-    if (client !== 'default') {
-      draft.target = '_blank';
-      draft.rel = 'noopener noreferrer';
-    }
+    draft.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(requestText)}`;
     document.body.appendChild(draft);
     draft.click();
     draft.remove();
-    setFeedback('Finish and send your enquiry in your email draft.');
+    setFeedback('If your email draft opened, press Send. If nothing opened, copy the request below and send it from your own email account.');
+    setShowCopy(true);
   };
+
+  const copyRequest = async () => {
+    setShowCopy(true);
+    try {
+      if (!navigator.clipboard || !window.isSecureContext) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(requestText);
+      setFeedback('Request copied. Paste it into an email to ' + email + ' and press Send.');
+    } catch {
+      setFeedback('Select and copy the request text below, then send it from your email account.');
+    }
+  };
+
   return (
     <section className="marz-contact py-24" id="contact">
       <div className="max-w-7xl mx-auto px-6">
@@ -47,8 +59,7 @@ const Contact: React.FC = () => {
             <h2 className="text-xs uppercase tracking-[0.4em] text-brand-teal font-bold mb-4">Arrange a free 15-minute introductory call</h2>
             <BrandIcon kind="lotus" className="marz-area-icon" />
             <p className="text-brand-text/70 leading-relaxed mb-12 text-lg">
-              To arrange a free 15-minute introductory call or request an assessment session, please use the form or email me directly.
-              All enquiries are treated with discretion and confidentiality.
+              Choose a free introductory call or an assessment session below, or email me directly. I will reply to arrange a suitable time. All enquiries are treated with discretion and confidentiality.
             </p>
 
             <div className="space-y-10">
@@ -108,80 +119,66 @@ const Contact: React.FC = () => {
           <div className="bg-brand-soft p-6 sm:p-10 md:p-14 min-w-0 rounded-[3.5rem] border border-brand-mist/50 shadow-xl relative overflow-hidden">
             <div className="absolute -top-12 -right-12 w-32 h-32 bg-brand-teal/5 rounded-full blur-3xl -z-10" />
 
-            <form id="enquiry-form" onSubmit={handleSubmit}>
-              <fieldset className="space-y-8 min-w-0">
-              <div className="grid md:grid-cols-2 gap-8">
+            <form id="enquiry-form" onSubmit={openEmail}>
+              <h3 className="text-3xl font-serif text-brand-text mb-2">Request a session</h3>
+              <p className="text-sm leading-relaxed text-brand-text/80 mb-8">
+                Choose what you would like to arrange. Marzia will respond by email to confirm a suitable time.
+              </p>
+              <fieldset className="space-y-6 min-w-0">
                 <div>
-                  <label htmlFor="name" className="block text-[10px] uppercase tracking-widest text-brand-teal font-bold mb-3">Your Name</label>
-                  <input
-                    type="text"
-                    id="name"
-                    name="name"
-                    autoComplete="name"
-                    maxLength={120}
-                    required
-                    className="w-full px-5 py-4 rounded-2xl border border-brand-mist focus:outline-none focus:ring-4 focus:ring-brand-teal/10 focus:border-brand-teal bg-white transition-all text-sm"
-                    value={formData.name}
-                    onChange={(e) => setFormData({...formData, name: e.target.value})}
-                  />
+                  <label htmlFor="appointment" className="block text-sm font-bold text-brand-teal mb-2">I'd like to arrange</label>
+                  <select id="appointment" name="appointment" value={formData.appointment}
+                    onChange={(e) => setFormData({...formData, appointment: e.target.value})}
+                    className="w-full px-4 py-4 rounded-2xl border border-brand-mist bg-white text-sm focus:outline-none focus:ring-4 focus:ring-brand-teal/10">
+                    <option>Free 15-minute introductory call</option>
+                    <option>Assessment session</option>
+                  </select>
                 </div>
                 <div>
-                  <label htmlFor="email" className="block text-[10px] uppercase tracking-widest text-brand-teal font-bold mb-3">Email Address</label>
-                  <input
-                    type="email"
-                    id="email"
-                    name="email"
-                    autoComplete="email"
-                    maxLength={254}
-                    required
-                    className="w-full px-5 py-4 rounded-2xl border border-brand-mist focus:outline-none focus:ring-4 focus:ring-brand-teal/10 focus:border-brand-teal bg-white transition-all text-sm"
-                    value={formData.email}
-                    onChange={(e) => setFormData({...formData, email: e.target.value})}
-                  />
+                  <label htmlFor="format" className="block text-sm font-bold text-brand-teal mb-2">Preferred format</label>
+                  <select id="format" name="format" value={formData.format}
+                    onChange={(e) => setFormData({...formData, format: e.target.value})}
+                    className="w-full px-4 py-4 rounded-2xl border border-brand-mist bg-white text-sm focus:outline-none focus:ring-4 focus:ring-brand-teal/10">
+                    <option>Online</option>
+                    <option>In person (London N19)</option>
+                    <option>Not sure yet</option>
+                  </select>
                 </div>
-              </div>
-
-              <fieldset>
-                <legend className="block text-[10px] uppercase tracking-widest text-brand-teal font-bold mb-4">Preferred Session Format</legend>
-                <div className="flex flex-wrap gap-5">
-                  {['Online', 'In-person', 'Undecided'].map((opt) => (
-                    <label key={opt} className="flex items-center gap-3 cursor-pointer group">
-                      <input
-                        type="radio"
-                        name="format"
-                        className="w-5 h-5 text-brand-teal border-brand-mist focus:ring-brand-teal"
-                        checked={formData.format === opt.toLowerCase()}
-                        onChange={() => setFormData({...formData, format: opt.toLowerCase()})}
-                      />
-                      <span className="text-sm text-brand-text group-hover:text-brand-teal transition-colors">{opt}</span>
-                    </label>
-                  ))}
+                <div>
+                  <label htmlFor="availability" className="block text-sm font-bold text-brand-teal mb-2">Preferred time (UK time)</label>
+                  <select id="availability" name="availability" value={formData.availability}
+                    onChange={(e) => setFormData({...formData, availability: e.target.value})}
+                    className="w-full px-4 py-4 rounded-2xl border border-brand-mist bg-white text-sm focus:outline-none focus:ring-4 focus:ring-brand-teal/10">
+                    <option>Flexible</option>
+                    <option>Weekday mornings</option>
+                    <option>Weekday afternoons</option>
+                    <option>Weekday evenings</option>
+                  </select>
                 </div>
-              </fieldset>
-
-              <div>
-                <label htmlFor="message" className="block text-[10px] uppercase tracking-widest text-brand-teal font-bold mb-3">Enquiry Message</label>
-                <textarea
-                  id="message"
-                  name="message"
-                  required
-                  maxLength={5000}
-                  rows={5}
-                  className="w-full px-5 py-4 rounded-2xl border border-brand-mist focus:outline-none focus:ring-4 focus:ring-brand-teal/10 focus:border-brand-teal bg-white transition-all text-sm resize-none"
-                  placeholder="Tell me a little about what brings you to therapy."
-                  value={formData.message}
-                  onChange={(e) => setFormData({...formData, message: e.target.value})}
-                />
-              </div>
-
-              <div className="text-[10px] text-brand-text/40 leading-relaxed italic border-l-2 border-brand-mist pl-4">
-                Open a draft, then press Send in your email.
-              </div>
-
-<div className="flex flex-wrap gap-4 text-sm">
-                <button type="submit" name="emailClient" value="gmail" className="underline underline-offset-4 font-bold text-brand-teal">Open in Gmail</button>
-                <button type="submit" name="emailClient" value="outlook" className="underline underline-offset-4 font-bold text-brand-teal">Open in Outlook</button>
-              </div>
+                <div>
+                  <label htmlFor="name" className="block text-sm font-bold text-brand-teal mb-2">Your preferred name <span className="font-normal">(optional)</span></label>
+                  <input type="text" id="name" name="name" autoComplete="given-name" maxLength={80}
+                    className="w-full px-4 py-4 rounded-2xl border border-brand-mist bg-white text-sm focus:outline-none focus:ring-4 focus:ring-brand-teal/10"
+                    value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
+                </div>
+                <p className="text-sm text-brand-text/80 leading-relaxed">Please do not include sensitive clinical or personal health information in your initial email.</p>
+                <button type="submit" className="w-full min-h-12 px-6 py-4 rounded-2xl bg-brand-teal text-white font-bold text-base hover:bg-brand-petrol focus:outline-none focus:ring-4 focus:ring-brand-teal/20 transition-colors">
+                  Open email app
+                </button>
+                <div className="text-sm text-brand-text/80 leading-relaxed">
+                  <p>Your email app opens with the request prepared. Press <strong>Send</strong> in your email app to complete it. A session is not booked until Marzia confirms it.</p>
+                  <div className="mt-4 p-4 rounded-2xl border border-brand-mist bg-white">
+                    <p className="font-bold text-brand-text mb-2">Email app not opening?</p>
+                    <p className="mb-3">Copy your request, then paste it into a new email addressed to <a className="underline font-bold break-all" href={`mailto:${email}`}>{email}</a>.</p>
+                    <button type="button" onClick={copyRequest} className="w-full min-h-12 rounded-xl border-2 border-brand-teal font-bold text-brand-teal px-4 py-3 hover:bg-brand-mist">Copy my request</button>
+                    <div className="flex flex-wrap gap-4 mt-4">
+                      <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${encodeURIComponent(subject)}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 font-bold text-brand-teal">Open Gmail</a>
+                      <a href={`https://outlook.live.com/mail/0/deeplink/compose?to=${encodeURIComponent(email)}&subject=${encodeURIComponent(subject)}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 font-bold text-brand-teal">Open Outlook</a>
+                    </div>
+                    {showCopy && <div className="mt-4"><label htmlFor="request-copy" className="block text-sm font-bold mb-2">Your request text</label><textarea id="request-copy" readOnly value={requestText} rows={7}
+                      onFocus={(e) => e.currentTarget.select()} className="w-full p-3 rounded-xl border border-brand-mist text-sm text-brand-text" /></div>}
+                  </div>
+                </div>
               </fieldset>
               <p role="status" aria-live="polite" className="mt-6 text-sm text-brand-text">{feedback}</p>
             </form>
